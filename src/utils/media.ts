@@ -5,6 +5,7 @@ export const GIF_CACHE_NAME = 'gymdex-gifs-v1';
 
 const APP_BASE = import.meta.env.BASE_URL || '/';
 const REMOTE_REPO_BASE = 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main';
+const BACKUP_FORK_BASE = 'https://raw.githubusercontent.com/Aleyhan/exercises-dataset/main';
 const MEDIA_BASE = ((import.meta.env.VITE_MEDIA_BASE as string | undefined) || '').replace(/\/$/, '');
 
 export function getPrimaryThumbUrl(img: string): string {
@@ -33,6 +34,8 @@ export function getMediaCandidates(
       urls.push(getPrimaryThumbUrl(ex.img));
       const repoUrl = `${REMOTE_REPO_BASE}/images/${ex.img}`;
       if (!urls.includes(repoUrl)) urls.push(repoUrl);
+      const forkUrl = `${BACKUP_FORK_BASE}/images/${ex.img}`;
+      if (!urls.includes(forkUrl)) urls.push(forkUrl);
     }
     if (ex.mid) {
       urls.push(`https://static.exercisedb.dev/media/${ex.mid}.gif`);
@@ -40,7 +43,7 @@ export function getMediaCandidates(
     return urls;
   }
 
-  // Animated GIF mode:
+  // Animated GIF mode (multi-mirror fallback chain for multi-year longevity):
   if (ex.gif) {
     urls.push(getPrimaryGifUrl(ex.gif));
   }
@@ -50,6 +53,8 @@ export function getMediaCandidates(
   if (ex.gif) {
     const repoGif = `${REMOTE_REPO_BASE}/videos/${ex.gif}`;
     if (!urls.includes(repoGif)) urls.push(repoGif);
+    const forkGif = `${BACKUP_FORK_BASE}/videos/${ex.gif}`;
+    if (!urls.includes(forkGif)) urls.push(forkGif);
   }
   if (ex.img) {
     urls.push(getPrimaryThumbUrl(ex.img));

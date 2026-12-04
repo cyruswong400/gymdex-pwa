@@ -1,18 +1,60 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Timer, X } from 'lucide-react';
 
 const PRESETS = [60, 90, 120] as const;
 
+function playDoneChime(ctx: AudioContext | null) {
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    [0, 0.22].forEach((offset) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, now + offset);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.17);
+    });
+  } catch {
+    // Audio playback optional
+  }
+}
+
 export const RestTimerPill: React.FC = () => {
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [presetIdx, setPresetIdx] = useState(1); // default 90s
+  const audioCtxRef = useRef<AudioContext | null>(null);
+
+  const unlockAudio = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx && !audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
+      }
+      if (audioCtxRef.current?.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (secondsLeft === null) return;
     if (secondsLeft <= 0) {
+      // Android haptic + iOS Web Audio double-beep chime
       if ('vibrate' in navigator) {
         navigator.vibrate([180, 90, 180]);
       }
+      playDoneChime(audioCtxRef.current);
       const t = window.setTimeout(() => setSecondsLeft(null), 2200);
       return () => window.clearTimeout(t);
     }
@@ -23,10 +65,10 @@ export const RestTimerPill: React.FC = () => {
   }, [secondsLeft]);
 
   const handleTap = () => {
+    unlockAudio();
     if (secondsLeft === null) {
       setSecondsLeft(PRESETS[presetIdx]);
     } else {
-      // Tap while running cycles preset (60 -> 90 -> 120)
       const next = (presetIdx + 1) % PRESETS.length;
       setPresetIdx(next);
       setSecondsLeft(PRESETS[next]);

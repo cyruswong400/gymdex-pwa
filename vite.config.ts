@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'],
+      includeAssets: ['favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon-180.png'],
       manifest: {
         name: 'GymDex · 健身動作速查',
         short_name: 'GymDex',
@@ -67,13 +67,13 @@ export default defineConfig(({ mode }) => {
             },
           },
           {
-            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/hasaneyldrm\/exercises-dataset\/main\/images\/.*/i,
+            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/(hasaneyldrm|Aleyhan)\/exercises-dataset\/main\/images\/.*/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'gymdex-thumbs-v1',
               expiration: {
                 maxEntries: 1500,
-                maxAgeSeconds: 60 * 60 * 24 * 180,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
               },
               cacheableResponse: { statuses: [0, 200] },
             },
@@ -91,13 +91,13 @@ export default defineConfig(({ mode }) => {
             },
           },
           {
-            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/hasaneyldrm\/exercises-dataset\/main\/videos\/.*/i,
+            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/(hasaneyldrm|Aleyhan)\/exercises-dataset\/main\/videos\/.*/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'gymdex-gifs-v1',
               expiration: {
                 maxEntries: 600,
-                maxAgeSeconds: 60 * 60 * 24 * 180,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
               },
               cacheableResponse: { statuses: [0, 200] },
             },

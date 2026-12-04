@@ -107,8 +107,11 @@ export default function App() {
     };
   }, []);
 
-  // Online / offline status + Android PWA install prompt capture
+  // Online / offline status, persistent storage request, & Android PWA install prompt capture
   useEffect(() => {
+    if (navigator.storage && 'persist' in navigator.storage) {
+      navigator.storage.persist().catch(() => {});
+    }
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
     const onBeforeInstall = (e: Event) => {
@@ -561,7 +564,7 @@ export default function App() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜動作：臥推、bench、繩索…"
-              className="w-full h-12 pl-10 pr-10 rounded-2xl bg-[#171A23] border border-white/[0.09] text-[15px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#C8FF2E] focus:bg-[#1B1F2B] transition"
+              className="w-full h-12 pl-10 pr-10 rounded-2xl bg-[#171A23] border border-white/[0.09] text-[16px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#C8FF2E] focus:bg-[#1B1F2B] transition"
             />
             {query && (
               <button
