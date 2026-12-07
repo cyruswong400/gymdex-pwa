@@ -25,7 +25,11 @@ export const ExerciseListCard: React.FC<ExerciseListCardProps> = React.memo(
             onSelect(exercise);
           }
         }}
-        className="group flex items-center gap-3 p-2.5 rounded-2xl bg-[#13151C] border border-white/[0.06] active:scale-[0.985] active:bg-[#1A1D27] transition cursor-pointer select-none"
+        className={`group flex items-center gap-3 p-2.5 rounded-2xl border active:scale-[0.985] active:bg-[#1A1D27] transition cursor-pointer select-none ${
+          isFavorite
+            ? 'bg-[#171C15] border-[#C8FF2E]/30'
+            : 'bg-[#13151C] border-white/[0.06]'
+        }`}
       >
         <ExerciseMedia
           exercise={exercise}

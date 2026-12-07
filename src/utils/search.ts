@@ -7,6 +7,7 @@ import {
   getTargetZh,
   normalizeQuery,
 } from '../data/taxonomy';
+import { getExercisePopularityScore } from './ranking';
 
 export interface SearchIndexedExercise {
   ex: Exercise;
@@ -37,15 +38,16 @@ export function filterAndRankExercises(
     target: string | null;
     equipment: string | null;
     query: string;
+    favoriteIds?: Set<string> | null;
     onlyIds?: Set<string> | null;
     recentOrder?: string[] | null;
   }
 ): Exercise[] {
-  const { target, equipment, query, onlyIds, recentOrder } = opts;
+  const { target, equipment, query, favoriteIds, onlyIds, recentOrder } = opts;
   const normQ = normalizeQuery(query);
   const tokens = normQ ? normQ.split(/\s+/).filter(Boolean) : [];
 
-  const scored: Array<{ ex: Exercise; score: number }> = [];
+  const scored: Array<{ ex: Exercise; isFav: boolean; relevance: number; popularity: number }> = [];
 
   for (let i = 0; i < index.length; i++) {
     const item = index[i];
@@ -55,28 +57,29 @@ export function filterAndRankExercises(
     if (target && ex.tg !== target) continue;
     if (equipment && ex.eq !== equipment) continue;
 
+    const isFav = Boolean(favoriteIds?.has(ex.id));
+    const popularity = getExercisePopularityScore(ex);
+
     if (tokens.length === 0) {
-      // Prioritize common gym equipment when browsing unfiltered
-      const eqPri = EQUIPMENT_META[ex.eq]?.priority ?? 50;
-      scored.push({ ex, score: 100 - eqPri });
+      scored.push({ ex, isFav, relevance: 0, popularity });
       continue;
     }
 
-    let score = 0;
+    let relevance = 0;
     let allMatched = true;
 
     for (let t = 0; t < tokens.length; t++) {
       const tok = tokens[t];
       if (item.nameLower === tok || item.zhNameNorm === tok) {
-        score += 120;
+        relevance += 140;
       } else if (item.nameLower.startsWith(tok) || item.zhNameNorm.startsWith(tok)) {
-        score += 80;
+        relevance += 90;
       } else if (item.nameLower.includes(tok) || item.zhNameNorm.includes(tok)) {
-        score += 55;
+        relevance += 60;
       } else if (item.metaText.includes(tok)) {
-        score += 35;
+        relevance += 35;
       } else if (item.stepsNorm.includes(tok)) {
-        score += 12;
+        relevance += 10;
       } else {
         allMatched = false;
         break;
@@ -84,16 +87,32 @@ export function filterAndRankExercises(
     }
 
     if (allMatched) {
-      const eqPri = EQUIPMENT_META[ex.eq]?.priority ?? 50;
-      scored.push({ ex, score: score + Math.max(0, 20 - eqPri) * 0.25 });
+      scored.push({ ex, isFav, relevance, popularity });
     }
   }
 
   if (recentOrder && tokens.length === 0) {
+    // On the "最近瀏覽" tab, preserve chronological recency
     const pos = new Map(recentOrder.map((id, idx) => [id, idx]));
     scored.sort((a, b) => (pos.get(a.ex.id) ?? 9999) - (pos.get(b.ex.id) ?? 9999));
+  } else if (tokens.length === 0) {
+    // Muscle / equipment browse:
+    // 1. User favorites ALWAYS first
+    // 2. Most popular & effective exercises -> least obscure
+    scored.sort((a, b) => {
+      if (a.isFav !== b.isFav) return a.isFav ? -1 : 1;
+      return b.popularity - a.popularity || a.ex.name.localeCompare(b.ex.name);
+    });
   } else {
-    scored.sort((a, b) => b.score - a.score || a.ex.name.localeCompare(b.ex.name));
+    // Active search query:
+    // 1. Matching user favorites ALWAYS first
+    // 2. Combined search relevance + gym popularity so staples beat obscure variations
+    scored.sort((a, b) => {
+      if (a.isFav !== b.isFav) return a.isFav ? -1 : 1;
+      const totalA = a.relevance + a.popularity * 0.45;
+      const totalB = b.relevance + b.popularity * 0.45;
+      return totalB - totalA || a.ex.name.localeCompare(b.ex.name);
+    });
   }
 
   return scored.map((s) => s.ex);
@@ -103,11 +122,15 @@ export function filterAndRankExercises(
  * 「排隊換動作」一鍵替換：
  * Find exercises targeting the EXACT SAME primary target muscle (`tg`),
  * using DIFFERENT equipment (`eq !== current.eq`).
+ * Sorted by:
+ *   1. User favorites ALWAYS first
+ *   2. Most popular & effective gym staples (+ slight movement-pattern match bonus) -> least obscure
  */
 export function findAlternatives(
   allExercises: Exercise[],
   current: Exercise,
-  filterEquipment: string | null = null
+  filterEquipment: string | null = null,
+  favoriteIds?: Set<string> | null
 ): {
   items: Exercise[];
   equipmentCounts: Array<{ id: string; count: number }>;
@@ -132,7 +155,6 @@ export function findAlternatives(
       return pa - pb || b.count - a.count;
     });
 
-  // Rank alternatives: prefer same body_part + common gym equipment + overlapping movement keywords
   const currentWords = new Set(
     current.name
       .toLowerCase()
@@ -145,16 +167,22 @@ export function findAlternatives(
     : sameTargetDiffEquip;
 
   filtered.sort((a, b) => {
+    const favA = Boolean(favoriteIds?.has(a.id));
+    const favB = Boolean(favoriteIds?.has(b.id));
+    if (favA !== favB) return favA ? -1 : 1;
+
     const scoreOf = (ex: Exercise) => {
-      let s = 0;
-      if (ex.bp === current.bp) s += 30;
-      const eqPri = EQUIPMENT_META[ex.eq]?.priority ?? 40;
-      s += Math.max(0, 35 - eqPri * 2);
+      let s = getExercisePopularityScore(ex);
+      if (ex.bp === current.bp) s += 15;
+      // Gentle boost if it's a closely related movement (e.g. bench press -> dumbbell bench press)
+      let overlap = 0;
       for (const w of ex.name.toLowerCase().split(/[\s\-()]+/)) {
-        if (currentWords.has(w)) s += 15;
+        if (currentWords.has(w)) overlap++;
       }
+      s += Math.min(24, overlap * 8);
       return s;
     };
+
     return scoreOf(b) - scoreOf(a) || a.name.localeCompare(b.name);
   });
 

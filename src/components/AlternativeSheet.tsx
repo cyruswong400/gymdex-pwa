@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRightLeft, Dumbbell, X } from 'lucide-react';
+import { ArrowRightLeft, Dumbbell, Star, X } from 'lucide-react';
 import type { AppSettings, Exercise } from '../types';
 import {
   formatTitleCase,
@@ -14,6 +14,7 @@ interface AlternativeSheetProps {
   open: boolean;
   currentExercise: Exercise | null;
   allExercises: Exercise[];
+  favoriteIds: Set<string>;
   settings: AppSettings;
   onSelectAlternative: (alt: Exercise) => void;
   onClose: () => void;
@@ -23,6 +24,7 @@ export const AlternativeSheet: React.FC<AlternativeSheetProps> = ({
   open,
   currentExercise,
   allExercises,
+  favoriteIds,
   settings,
   onSelectAlternative,
   onClose,
@@ -31,8 +33,8 @@ export const AlternativeSheet: React.FC<AlternativeSheetProps> = ({
 
   const { items, equipmentCounts } = useMemo(() => {
     if (!currentExercise) return { items: [], equipmentCounts: [] };
-    return findAlternatives(allExercises, currentExercise, selectedEquip);
-  }, [allExercises, currentExercise, selectedEquip]);
+    return findAlternatives(allExercises, currentExercise, selectedEquip, favoriteIds);
+  }, [allExercises, currentExercise, selectedEquip, favoriteIds]);
 
   if (!open || !currentExercise) return null;
 
@@ -82,38 +84,53 @@ export const AlternativeSheet: React.FC<AlternativeSheetProps> = ({
               此肌群暫無其他器材替代動作
             </div>
           ) : (
-            items.slice(0, 60).map((alt) => (
-              <button
-                key={alt.id}
-                type="button"
-                onClick={() => {
-                  setSelectedEquip(null);
-                  onSelectAlternative(alt);
-                }}
-                className="w-full text-left flex items-center gap-3 p-2.5 rounded-2xl bg-[#181B24] border border-white/[0.07] active:scale-[0.985] active:bg-[#202432] transition"
-              >
-                <ExerciseMedia
-                  exercise={alt}
-                  mode="thumb"
-                  settings={settings}
-                  className="w-15 h-15"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[14.5px] font-semibold text-white leading-snug line-clamp-2">
-                    {formatTitleCase(alt.name)}
+            items.slice(0, 60).map((alt) => {
+              const isFav = favoriteIds.has(alt.id);
+              return (
+                <button
+                  key={alt.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedEquip(null);
+                    onSelectAlternative(alt);
+                  }}
+                  className={`w-full text-left flex items-center gap-3 p-2.5 rounded-2xl border active:scale-[0.985] active:bg-[#202432] transition ${
+                    isFav
+                      ? 'bg-[#1A1F18] border-[#C8FF2E]/35'
+                      : 'bg-[#181B24] border-white/[0.07]'
+                  }`}
+                >
+                  <ExerciseMedia
+                    exercise={alt}
+                    mode="thumb"
+                    settings={settings}
+                    className="w-15 h-15"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-[14.5px] font-semibold text-white leading-snug line-clamp-2">
+                        {formatTitleCase(alt.name)}
+                      </div>
+                      {isFav && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#C8FF2E]/18 text-[#C8FF2E] text-[10px] font-bold shrink-0">
+                          <Star className="w-2.5 h-2.5 fill-[#C8FF2E]" />
+                          收藏
+                        </span>
+                      )}
+                    </div>
+                    {alt.zhName && (
+                      <div className="text-xs text-zinc-400 truncate mt-0.5">{alt.zhName}</div>
+                    )}
+                    <div className="flex items-center gap-1.5 mt-1.5">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#C8FF2E]/15 text-[#D8FF6B] border border-[#C8FF2E]/25">
+                        <Dumbbell className="w-3 h-3" />
+                        {getEquipmentZh(alt.eq)}
+                      </span>
+                    </div>
                   </div>
-                  {alt.zhName && (
-                    <div className="text-xs text-zinc-400 truncate mt-0.5">{alt.zhName}</div>
-                  )}
-                  <div className="flex items-center gap-1.5 mt-1.5">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#C8FF2E]/15 text-[#D8FF6B] border border-[#C8FF2E]/25">
-                      <Dumbbell className="w-3 h-3" />
-                      {getEquipmentZh(alt.eq)}
-                    </span>
-                  </div>
-                </div>
-              </button>
-            ))
+                </button>
+              );
+            })
           )}
         </div>
 

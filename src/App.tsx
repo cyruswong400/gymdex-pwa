@@ -203,16 +203,17 @@ export default function App() {
     return { counts, total };
   }, [exercises, equipment]);
 
-  // Main filtered results for List view
+  // Main filtered results for List view (Favorites first, then Popular & Effective -> Obscure)
   const filteredExercises = useMemo(() => {
     return filterAndRankExercises(searchIndex, {
       target,
       equipment,
       query,
+      favoriteIds: favoriteSet,
       onlyIds: activeOnlyIds,
       recentOrder: quickTab === 'recent' ? recentIds : null,
     });
-  }, [searchIndex, target, equipment, query, activeOnlyIds, quickTab, recentIds]);
+  }, [searchIndex, target, equipment, query, favoriteSet, activeOnlyIds, quickTab, recentIds]);
 
   // Cross-filtered counts for Target drawer
   const targetDrawerData = useMemo(() => {
@@ -749,6 +750,7 @@ export default function App() {
         open={altSheetOpen}
         currentExercise={selectedExercise}
         allExercises={exercises}
+        favoriteIds={favoriteSet}
         settings={settings}
         onSelectAlternative={handleSelectAlternative}
         onClose={() => setAltSheetOpen(false)}
