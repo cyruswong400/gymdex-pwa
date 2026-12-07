@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   Dumbbell,
+  ExternalLink,
+  Play,
   RefreshCw,
   Star,
   Target,
@@ -58,6 +60,17 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
   // Always default to instruction_steps.zh when stepLang === 'zh'
   const steps = stepLang === 'zh' ? (exercise.zh.length ? exercise.zh : exercise.en) : (exercise.en.length ? exercise.en : exercise.zh);
 
+  // Clean exercise name for crisp YouTube Shorts demonstration search
+  const ytQuery = exercise.name
+    .replace(/\((male|female|back pov|side pov)\)/gi, '')
+    .replace(/\bv\.\s*\d+\b/gi, '')
+    .replace(/в°/g, ' degree')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const youtubeShortsUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
+    `${ytQuery} exercise form #shorts`
+  )}`;
+
   const toggleStep = (idx: number) => {
     setCheckedSteps((prev) => {
       const next = new Set(prev);
@@ -100,13 +113,32 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
 
       {/* Main Scrollable Content */}
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-6 space-y-4 max-w-lg w-full mx-auto">
-        {/* Animated GIF / Media Stage */}
+        {/* Animated GIF / HD Real Photo Stage */}
         <ExerciseMedia
           exercise={exercise}
           mode="detail"
           settings={settings}
           onToggleDarkBlend={onToggleDarkBlend}
         />
+
+        {/* 1-Tap YouTube Shorts Real-Person Demo Shortcut */}
+        <a
+          href={youtubeShortsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full h-11 px-4 rounded-2xl bg-[#FF0033]/14 border border-[#FF2E54]/35 text-[#FF6B81] font-bold text-[13.5px] flex items-center justify-between active:scale-[0.985] transition"
+        >
+          <span className="flex items-center gap-2">
+            <span className="w-6 h-6 rounded-lg bg-[#FF0033] text-white flex items-center justify-center shrink-0">
+              <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
+            </span>
+            <span className="text-white">YouTube Shorts 真人示範</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF8A9B]">
+            <span>開啟短片</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </span>
+        </a>
 
         {/* Title & Muscle/Equipment Badges */}
         <div className="space-y-2.5">

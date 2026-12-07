@@ -25,6 +25,8 @@ export interface Exercise {
   gif: string;
   /** Original ExerciseDB media_id for CDN / RapidAPI fallback */
   mid: string;
+  /** Optional Public Domain HD real-person start/finish photo paths (free-exercise-db) */
+  photos?: string[];
 }
 
 export type QuickTab = 'all' | 'favorites' | 'recent';
