@@ -67,6 +67,30 @@ export default defineConfig(({ mode }) => {
             },
           },
           {
+            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/gh\/(hasaneyldrm|Aleyhan)\/exercises-dataset@main\/images\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'gymdex-thumbs-v1',
+              expiration: {
+                maxEntries: 1500,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/gh\/(hasaneyldrm|Aleyhan)\/exercises-dataset@main\/videos\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'gymdex-gifs-v1',
+              expiration: {
+                maxEntries: 600,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
             urlPattern: /^https:\/\/raw\.githubusercontent\.com\/(hasaneyldrm|Aleyhan)\/exercises-dataset\/main\/images\/.*/i,
             handler: 'CacheFirst',
             options: {

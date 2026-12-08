@@ -14,7 +14,13 @@ import {
 } from 'lucide-react';
 import type { AppSettings, BeforeInstallPromptEvent, Exercise, QuickTab } from './types';
 import type { BodyGender, BodySide } from './data/bodyMapPaths';
-import { getEquipmentShortZh, getTargetShortZh } from './data/taxonomy';
+import {
+  SUB_TARGETS,
+  getEquipmentShortZh,
+  getSubTargetShortZh,
+  getTargetShortZh,
+  getWholeTargetLabel,
+} from './data/taxonomy';
 import {
   buildSearchIndex,
   filterAndRankExercises,
@@ -64,8 +70,9 @@ export default function App() {
   );
   const [bodySide, setBodySide] = useState<BodySide>('front');
 
-  // Filters & Search (3-second dual filter + fuzzy search)
+  // Filters & Search (Target + Sub-Target + Equipment + Fuzzy Search)
   const [target, setTarget] = useState<string | null>(null);
+  const [subTarget, setSubTarget] = useState<string | null>(null);
   const [equipment, setEquipment] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [quickTab, setQuickTab] = useState<QuickTab>('all');
@@ -191,47 +198,69 @@ export default function App() {
     return null;
   }, [quickTab, favoriteSet, recentSet]);
 
-  // Body Map live muscle counts (respects selected equipment!)
+  // Body Map live muscle & sub-muscle counts (respects selected equipment!)
   const bodyMapStats = useMemo(() => {
     const counts = new Map<string, number>();
+    const subCounts = new Map<string, number>();
     let total = 0;
     for (const ex of exercises) {
       if (equipment && ex.eq !== equipment) continue;
       counts.set(ex.tg, (counts.get(ex.tg) ?? 0) + 1);
+      if (ex.sub) subCounts.set(ex.sub, (subCounts.get(ex.sub) ?? 0) + 1);
       total++;
     }
-    return { counts, total };
+    return { counts, subCounts, total };
   }, [exercises, equipment]);
 
   // Main filtered results for List view (Favorites first, then Popular & Effective -> Obscure)
   const filteredExercises = useMemo(() => {
     return filterAndRankExercises(searchIndex, {
       target,
+      subTarget,
       equipment,
       query,
       favoriteIds: favoriteSet,
       onlyIds: activeOnlyIds,
       recentOrder: quickTab === 'recent' ? recentIds : null,
     });
-  }, [searchIndex, target, equipment, query, favoriteSet, activeOnlyIds, quickTab, recentIds]);
+  }, [searchIndex, target, subTarget, equipment, query, favoriteSet, activeOnlyIds, quickTab, recentIds]);
 
-  // Cross-filtered counts for Target drawer
+  // Smart Global Fallback: if user typed a query and got 0 matches under current filter, search across ALL 1,324 exercises!
+  const globalSearchFallback = useMemo(() => {
+    if (filteredExercises.length > 0 || !query.trim()) return [];
+    if (!target && !subTarget && !equipment && quickTab === 'all') return [];
+    return filterAndRankExercises(searchIndex, {
+      target: null,
+      subTarget: null,
+      equipment: null,
+      query,
+      favoriteIds: favoriteSet,
+    });
+  }, [filteredExercises.length, query, target, subTarget, equipment, quickTab, searchIndex, favoriteSet]);
+
+  // Cross-filtered counts for Target & Sub-Target drawer
   const targetDrawerData = useMemo(() => {
     const base = filterAndRankExercises(searchIndex, {
       target: null,
+      subTarget: null,
       equipment,
       query: viewMode === 'bodymap' ? '' : query,
       onlyIds: viewMode === 'bodymap' ? null : activeOnlyIds,
     });
     const counts = new Map<string, number>();
-    for (const ex of base) counts.set(ex.tg, (counts.get(ex.tg) ?? 0) + 1);
-    return { items: getSortedTargets(counts), total: base.length };
+    const subCounts = new Map<string, number>();
+    for (const ex of base) {
+      counts.set(ex.tg, (counts.get(ex.tg) ?? 0) + 1);
+      if (ex.sub) subCounts.set(ex.sub, (subCounts.get(ex.sub) ?? 0) + 1);
+    }
+    return { items: getSortedTargets(counts), subCounts, total: base.length };
   }, [searchIndex, equipment, query, activeOnlyIds, viewMode]);
 
   // Cross-filtered counts for Equipment drawer
   const equipDrawerData = useMemo(() => {
     const base = filterAndRankExercises(searchIndex, {
       target: viewMode === 'bodymap' ? null : target,
+      subTarget: viewMode === 'bodymap' ? null : subTarget,
       equipment: null,
       query: viewMode === 'bodymap' ? '' : query,
       onlyIds: viewMode === 'bodymap' ? null : activeOnlyIds,
@@ -239,7 +268,7 @@ export default function App() {
     const counts = new Map<string, number>();
     for (const ex of base) counts.set(ex.eq, (counts.get(ex.eq) ?? 0) + 1);
     return { items: getSortedEquipments(counts), total: base.length };
-  }, [searchIndex, target, query, activeOnlyIds, viewMode]);
+  }, [searchIndex, target, subTarget, query, activeOnlyIds, viewMode]);
 
   // Alternative count for currently open exercise
   const currentAltCount = useMemo(() => {
@@ -251,7 +280,7 @@ export default function App() {
   useEffect(() => {
     setVisibleCount(40);
     listContainerRef.current?.scrollTo({ top: 0 });
-  }, [target, equipment, query, quickTab, viewMode]);
+  }, [target, subTarget, equipment, query, quickTab, viewMode]);
 
   // Infinite scroll sentinel
   useEffect(() => {
@@ -276,6 +305,7 @@ export default function App() {
   const enterListView = useCallback(
     (opts?: {
       target?: string | null;
+      subTarget?: string | null;
       quickTab?: QuickTab;
       focusSearch?: boolean;
       clearQuery?: boolean;
@@ -284,6 +314,8 @@ export default function App() {
         pushModalHistory();
       }
       if (opts && 'target' in opts) setTarget(opts.target ?? null);
+      if (opts && 'subTarget' in opts) setSubTarget(opts.subTarget ?? null);
+      else if (opts && 'target' in opts) setSubTarget(null);
       if (opts?.quickTab) setQuickTab(opts.quickTab);
       if (opts?.clearQuery) setQuery('');
       setViewMode('list');
@@ -337,13 +369,21 @@ export default function App() {
 
   const resetAllFilters = () => {
     setTarget(null);
+    setSubTarget(null);
     setEquipment(null);
     setQuery('');
     setQuickTab('all');
   };
 
-  const hasAnyFilter = Boolean(target || equipment || query.trim() || quickTab !== 'all');
+  const hasAnyFilter = Boolean(target || subTarget || equipment || query.trim() || quickTab !== 'all');
   const visibleExercises = filteredExercises.slice(0, visibleCount);
+  const activeSubChips = target ? SUB_TARGETS[target] ?? null : null;
+
+  const activeTargetLabel = subTarget
+    ? getSubTargetShortZh(subTarget)
+    : target
+    ? getTargetShortZh(target)
+    : null;
 
   return (
     <>
@@ -353,14 +393,20 @@ export default function App() {
           side={bodySide}
           equipment={equipment}
           targetCounts={bodyMapStats.counts}
+          subTargetCounts={bodyMapStats.subCounts}
           totalCount={bodyMapStats.total}
           favoritesCount={favorites.length}
           isOnline={isOnline}
           hasInstallPrompt={Boolean(installPrompt)}
           onToggleGender={() => setGender((g) => (g === 'male' ? 'female' : 'male'))}
           onToggleSide={() => setBodySide((s) => (s === 'front' ? 'back' : 'front'))}
-          onSelectMuscle={(muscleTarget) =>
-            enterListView({ target: muscleTarget, quickTab: 'all', clearQuery: true })
+          onSelectMuscle={(muscleTarget, sub) =>
+            enterListView({
+              target: muscleTarget,
+              subTarget: sub ?? null,
+              quickTab: 'all',
+              clearQuery: true,
+            })
           }
           onOpenEquipmentSheet={() => {
             pushModalHistory();
@@ -372,11 +418,13 @@ export default function App() {
             setFilterSheet('target');
           }}
           onOpenSearch={() =>
-            enterListView({ target: null, quickTab: 'all', focusSearch: true })
+            enterListView({ target: null, subTarget: null, quickTab: 'all', focusSearch: true })
           }
-          onGoToList={() => enterListView({ target: null, quickTab: 'all' })}
-          onGoToFavorites={() => enterListView({ target: null, quickTab: 'favorites' })}
-          onGoToRecent={() => enterListView({ target: null, quickTab: 'recent' })}
+          onGoToList={() => enterListView({ target: null, subTarget: null, quickTab: 'all' })}
+          onGoToFavorites={() =>
+            enterListView({ target: null, subTarget: null, quickTab: 'favorites' })
+          }
+          onGoToRecent={() => enterListView({ target: null, subTarget: null, quickTab: 'recent' })}
           onOpenSettings={() => {
             pushModalHistory();
             setSettingsOpen(true);
@@ -405,9 +453,7 @@ export default function App() {
                         ? '收藏動作'
                         : quickTab === 'recent'
                         ? '最近瀏覽'
-                        : target
-                        ? getTargetShortZh(target)
-                        : '全部動作庫'}
+                        : activeTargetLabel ?? '全部動作庫'}
                     </span>
                     {!isOnline && (
                       <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#FF6B4A]/20 text-[#FF8A70] text-[10px] font-bold shrink-0">
@@ -442,6 +488,48 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            {/* Instant Sub-Muscle Quick Strip for Chest / Shoulders / Abs */}
+            {activeSubChips && target && (
+              <div className="max-w-lg mx-auto mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => setSubTarget(null)}
+                  className={`h-8 px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition active:scale-95 ${
+                    !subTarget
+                      ? 'bg-[#FF6B4A] border-[#FF6B4A] text-[#0A0B0E]'
+                      : 'bg-[#161922] border-white/[0.08] text-zinc-300'
+                  }`}
+                >
+                  {getWholeTargetLabel(target)}{' '}
+                  <span className="opacity-75 tabular-nums">
+                    {targetDrawerData.items.find((i) => i.id === target)?.count ?? 0}
+                  </span>
+                </button>
+                {activeSubChips.map((sub) => {
+                  const cnt = targetDrawerData.subCounts.get(sub.id) ?? 0;
+                  const active = subTarget === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      disabled={cnt === 0 && !active}
+                      onClick={() => setSubTarget(active ? null : sub.id)}
+                      className={`h-8 px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition active:scale-95 ${
+                        active
+                          ? 'bg-[#FF6B4A] border-[#FF6B4A] text-[#0A0B0E]'
+                          : cnt === 0
+                          ? 'bg-[#13151C] border-white/[0.04] text-zinc-600 opacity-45'
+                          : 'bg-[#161922] border-white/[0.08] text-zinc-200'
+                      }`}
+                    >
+                      {sub.shortZh}{' '}
+                      <span className="opacity-75 tabular-nums">{cnt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </header>
 
           {/* Scrollable Exercise List Area */}
@@ -471,33 +559,66 @@ export default function App() {
                   </button>
                 </div>
               ) : visibleExercises.length === 0 ? (
-                <div className="py-16 px-6 text-center space-y-3">
-                  <div className="w-12 h-12 mx-auto rounded-2xl bg-[#161922] border border-white/[0.08] flex items-center justify-center text-zinc-500">
-                    <Search className="w-5 h-5" />
+                globalSearchFallback.length > 0 ? (
+                  /* SMART GLOBAL FALLBACK: never dead-end when searching while another muscle/equipment pill is active! */
+                  <div className="space-y-2.5">
+                    <div className="p-3 rounded-2xl bg-[#171A24] border border-[#C8FF2E]/30 flex items-center justify-between gap-2">
+                      <div className="text-xs text-zinc-300 leading-relaxed">
+                        目前篩選內無「<span className="text-white font-bold">{query.trim()}</span>」，已自動顯示<span className="text-[#C8FF2E] font-bold">全肌群相符動作 ({globalSearchFallback.length})</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTarget(null);
+                          setSubTarget(null);
+                          setEquipment(null);
+                          setQuickTab('all');
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-[#C8FF2E] text-[#0A0B0E] text-[11px] font-extrabold shrink-0 active:scale-95 transition"
+                      >
+                        清除篩選
+                      </button>
+                    </div>
+                    {globalSearchFallback.slice(0, 40).map((ex) => (
+                      <ExerciseListCard
+                        key={ex.id}
+                        exercise={ex}
+                        isFavorite={favoriteSet.has(ex.id)}
+                        settings={settings}
+                        onSelect={handleSelectExercise}
+                        onToggleFavorite={handleToggleFavorite}
+                      />
+                    ))}
                   </div>
-                  <div className="text-base font-bold text-zinc-200">
-                    {quickTab === 'favorites'
-                      ? '尚未收藏任何動作'
-                      : quickTab === 'recent'
-                      ? '尚無最近瀏覽紀錄'
-                      : '找不到符合條件的動作'}
+                ) : (
+                  <div className="py-16 px-6 text-center space-y-3">
+                    <div className="w-12 h-12 mx-auto rounded-2xl bg-[#161922] border border-white/[0.08] flex items-center justify-center text-zinc-500">
+                      <Search className="w-5 h-5" />
+                    </div>
+                    <div className="text-base font-bold text-zinc-200">
+                      {quickTab === 'favorites'
+                        ? '尚未收藏任何動作'
+                        : quickTab === 'recent'
+                        ? '尚無最近瀏覽紀錄'
+                        : '找不到符合條件的動作'}
+                    </div>
+                    <p className="text-xs text-zinc-500 leading-relaxed">
+                      {quickTab === 'favorites'
+                        ? '點擊動作右側星星，建立你的常用課表動作清單'
+                        : '試試常用中文詞如「面拉、臥推、上胸、後肩、划船」或英文如 bench、row、curl'}
+                    </p>
+                    {hasAnyFilter && (
+                      <button
+                        type="button"
+                        onClick={resetAllFilters}
+                        className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#C8FF2E] text-[#0A0B0E] text-xs font-bold active:scale-95 transition"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>重設全部篩選</span>
+                      </button>
+                    )}
                   </div>
-                  <p className="text-xs text-zinc-500 leading-relaxed">
-                    {quickTab === 'favorites'
-                      ? '點擊動作右側星星，建立你的常用課表動作清單'
-                      : '試著放寬肌群／器材篩選，或輸入英文名稱如 bench、row、curl'}
-                  </p>
-                  {hasAnyFilter && (
-                    <button
-                      type="button"
-                      onClick={resetAllFilters}
-                      className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#C8FF2E] text-[#0A0B0E] text-xs font-bold active:scale-95 transition"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>重設全部篩選</span>
-                    </button>
-                  )}
-                </div>
+                )
               ) : (
                 <>
                   {visibleExercises.map((ex) => (
@@ -528,7 +649,6 @@ export default function App() {
             <div className="max-w-lg mx-auto space-y-2.5">
               {/* Row 1: Body Map Shortcut + Dual Instant Filters + Quick Tabs */}
               <div className="flex items-center gap-1.5">
-                {/* 1-tap Thumb Return to Body Map */}
                 <button
                   type="button"
                   onClick={() => setViewMode('bodymap')}
@@ -538,7 +658,7 @@ export default function App() {
                   <Home className="w-[18px] h-[18px]" />
                 </button>
 
-                {/* Target Muscle Trigger */}
+                {/* Target / Sub-Target Muscle Trigger */}
                 <div className="flex-1 min-w-0 flex items-center">
                   <button
                     type="button"
@@ -558,9 +678,7 @@ export default function App() {
                           target ? 'text-[#FF8A70]' : 'text-zinc-400'
                         }`}
                       />
-                      <span className="truncate">
-                        {target ? getTargetShortZh(target) : '目標肌群'}
-                      </span>
+                      <span className="truncate">{activeTargetLabel ?? '目標肌群'}</span>
                     </span>
                     {target ? (
                       <span
@@ -570,11 +688,13 @@ export default function App() {
                         onClick={(e) => {
                           e.stopPropagation();
                           setTarget(null);
+                          setSubTarget(null);
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.stopPropagation();
                             setTarget(null);
+                            setSubTarget(null);
                           }
                         }}
                         className="w-5 h-5 rounded-full bg-[#FF6B4A]/30 flex items-center justify-center shrink-0"
@@ -674,7 +794,7 @@ export default function App() {
                   enterKeyHint="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜動作：臥推、bench、繩索…"
+                  placeholder="搜動作：面拉、上胸、臥推、bench…"
                   className="w-full h-12 pl-10 pr-10 rounded-2xl bg-[#171A23] border border-white/[0.09] text-[16px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#C8FF2E] focus:bg-[#1B1F2B] transition"
                 />
                 {query && (
@@ -696,19 +816,27 @@ export default function App() {
         </div>
       )}
 
-      {/* Dual Filter Bottom Sheet (works from both Body Map Home & List View!) */}
+      {/* Dual Filter Bottom Sheet (with Chest / Shoulders / Abs Sub-Muscle Subdivision!) */}
       <FilterSheet
         mode={filterSheet}
         selected={filterSheet === 'target' ? target : equipment}
+        selectedSub={filterSheet === 'target' ? subTarget : null}
         items={filterSheet === 'target' ? targetDrawerData.items : equipDrawerData.items}
+        subCounts={filterSheet === 'target' ? targetDrawerData.subCounts : undefined}
         totalMatchingAll={
           filterSheet === 'target' ? targetDrawerData.total : equipDrawerData.total
         }
-        onSelect={(val) => {
+        onSelect={(val, subVal) => {
           if (filterSheet === 'target') {
             setTarget(val);
+            setSubTarget(subVal ?? null);
             if (viewMode === 'bodymap') {
-              enterListView({ target: val, quickTab: 'all', clearQuery: true });
+              enterListView({
+                target: val,
+                subTarget: subVal ?? null,
+                quickTab: 'all',
+                clearQuery: true,
+              });
             }
           } else if (filterSheet === 'equipment') {
             setEquipment(val);

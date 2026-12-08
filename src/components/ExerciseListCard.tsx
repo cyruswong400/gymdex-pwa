@@ -1,7 +1,12 @@
 import React from 'react';
 import { ChevronRight, Star } from 'lucide-react';
 import type { AppSettings, Exercise } from '../types';
-import { formatTitleCase, getEquipmentShortZh, getTargetShortZh } from '../data/taxonomy';
+import {
+  formatTitleCase,
+  getEquipmentShortZh,
+  getSubTargetShortZh,
+  getTargetShortZh,
+} from '../data/taxonomy';
 import { ExerciseMedia } from './ExerciseMedia';
 
 interface ExerciseListCardProps {
@@ -49,7 +54,7 @@ export const ExerciseListCard: React.FC<ExerciseListCardProps> = React.memo(
 
           <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
             <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#FF6B4A]/15 text-[#FF8A70] border border-[#FF6B4A]/20">
-              {getTargetShortZh(exercise.tg)}
+              {exercise.sub ? getSubTargetShortZh(exercise.sub) : getTargetShortZh(exercise.tg)}
             </span>
             <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/[0.06] text-zinc-300 border border-white/[0.06]">
               {getEquipmentShortZh(exercise.eq)}

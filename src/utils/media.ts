@@ -4,8 +4,9 @@ export const THUMB_CACHE_NAME = 'gymdex-thumbs-v1';
 export const GIF_CACHE_NAME = 'gymdex-gifs-v1';
 
 const APP_BASE = import.meta.env.BASE_URL || '/';
+const JSDELIVR_BASE = 'https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main';
 const REMOTE_REPO_BASE = 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main';
-const BACKUP_FORK_BASE = 'https://raw.githubusercontent.com/Aleyhan/exercises-dataset/main';
+const BACKUP_FORK_BASE = 'https://cdn.jsdelivr.net/gh/Aleyhan/exercises-dataset@main';
 const MEDIA_BASE = ((import.meta.env.VITE_MEDIA_BASE as string | undefined) || '').replace(/\/$/, '');
 
 export function getPrimaryThumbUrl(img: string): string {
@@ -19,8 +20,9 @@ export function getPrimaryGifUrl(gif: string): string {
 }
 
 /**
- * Returns an ordered list of candidate media URLs for an exercise.
- * Automatically falls back cleanly if a local file is missing or a remote host fails.
+ * Returns an ordered list of fast, resilient candidate media URLs.
+ * Uses jsDelivr global edge CDN first (fast on Asia/HK/TW 5G), cascading cleanly
+ * to GitHub Raw -> Fork CDN -> ExerciseDB CDN if any host stalls or fails.
  */
 export function getMediaCandidates(
   ex: Exercise,
@@ -28,36 +30,38 @@ export function getMediaCandidates(
   settings: AppSettings
 ): string[] {
   const urls: string[] = [];
+  const pushUnique = (u: string) => {
+    if (u && !urls.includes(u)) urls.push(u);
+  };
 
   if (mode === 'thumb') {
     if (ex.img) {
-      urls.push(getPrimaryThumbUrl(ex.img));
-      const repoUrl = `${REMOTE_REPO_BASE}/images/${ex.img}`;
-      if (!urls.includes(repoUrl)) urls.push(repoUrl);
-      const forkUrl = `${BACKUP_FORK_BASE}/images/${ex.img}`;
-      if (!urls.includes(forkUrl)) urls.push(forkUrl);
+      pushUnique(getPrimaryThumbUrl(ex.img));
+      pushUnique(`${JSDELIVR_BASE}/images/${ex.img}`);
+      pushUnique(`${REMOTE_REPO_BASE}/images/${ex.img}`);
+      pushUnique(`${BACKUP_FORK_BASE}/images/${ex.img}`);
     }
     if (ex.mid) {
-      urls.push(`https://static.exercisedb.dev/media/${ex.mid}.gif`);
+      pushUnique(`https://static.exercisedb.dev/media/${ex.mid}.gif`);
     }
     return urls;
   }
 
-  // Animated GIF mode (multi-mirror fallback chain for multi-year longevity):
+  // Animated GIF mode:
   if (ex.gif) {
-    urls.push(getPrimaryGifUrl(ex.gif));
+    pushUnique(getPrimaryGifUrl(ex.gif));
+    pushUnique(`${JSDELIVR_BASE}/videos/${ex.gif}`);
   }
   if (ex.mid) {
-    urls.push(`https://static.exercisedb.dev/media/${ex.mid}.gif`);
+    pushUnique(`https://static.exercisedb.dev/media/${ex.mid}.gif`);
   }
   if (ex.gif) {
-    const repoGif = `${REMOTE_REPO_BASE}/videos/${ex.gif}`;
-    if (!urls.includes(repoGif)) urls.push(repoGif);
-    const forkGif = `${BACKUP_FORK_BASE}/videos/${ex.gif}`;
-    if (!urls.includes(forkGif)) urls.push(forkGif);
+    pushUnique(`${REMOTE_REPO_BASE}/videos/${ex.gif}`);
+    pushUnique(`${BACKUP_FORK_BASE}/videos/${ex.gif}`);
   }
   if (ex.img) {
-    urls.push(getPrimaryThumbUrl(ex.img));
+    pushUnique(getPrimaryThumbUrl(ex.img));
+    pushUnique(`${JSDELIVR_BASE}/images/${ex.img}`);
   }
 
   void settings;
@@ -109,7 +113,7 @@ export async function precacheAllThumbnails(
   let done = 0;
   let failed = 0;
 
-  const CONCURRENCY = 12;
+  const CONCURRENCY = 14;
   let cursor = 0;
 
   async function worker() {
@@ -162,5 +166,6 @@ export async function clearMediaCaches(): Promise<void> {
     caches.delete(THUMB_CACHE_NAME),
     caches.delete(GIF_CACHE_NAME),
     caches.delete('gymdex-cdn-gifs-v1'),
+    caches.delete('gymdex-hd-photos-v1'),
   ]);
 }

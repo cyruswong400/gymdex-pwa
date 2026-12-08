@@ -6,6 +6,60 @@ export interface TaxonomyMeta {
   priority: number;
 }
 
+export interface SubTargetMeta {
+  id: string;
+  parent: string;
+  zh: string;
+  shortZh: string;
+  en: string;
+}
+
+/**
+ * Granular sub-muscle subdivisions for Chest, Shoulders, and Abs
+ * (used across Body Map quick picker, Target Filter drawer, List sub-tabs, and Search).
+ */
+export const SUB_TARGETS: Record<string, SubTargetMeta[]> = {
+  pectorals: [
+    { id: 'upper_chest', parent: 'pectorals', zh: '上胸', shortZh: '上胸', en: 'Upper Chest' },
+    { id: 'mid_chest', parent: 'pectorals', zh: '中胸', shortZh: '中胸', en: 'Mid Chest' },
+    { id: 'lower_chest', parent: 'pectorals', zh: '下胸', shortZh: '下胸', en: 'Lower Chest' },
+  ],
+  delts: [
+    { id: 'front_delt', parent: 'delts', zh: '前肩 / 前束', shortZh: '前肩', en: 'Front Delt' },
+    { id: 'side_delt', parent: 'delts', zh: '中肩 / 側束', shortZh: '中肩', en: 'Side Delt' },
+    { id: 'rear_delt', parent: 'delts', zh: '後肩 / 後束', shortZh: '後肩', en: 'Rear Delt' },
+  ],
+  abs: [
+    { id: 'upper_abs', parent: 'abs', zh: '上腹 / 核心', shortZh: '上腹', en: 'Upper Abs' },
+    { id: 'lower_abs', parent: 'abs', zh: '下腹', shortZh: '下腹', en: 'Lower Abs' },
+    { id: 'obliques', parent: 'abs', zh: '側腹 / 腹斜肌', shortZh: '側腹', en: 'Obliques' },
+  ],
+};
+
+export const SUB_TARGET_BY_ID: Record<string, SubTargetMeta> = Object.values(SUB_TARGETS)
+  .flat()
+  .reduce<Record<string, SubTargetMeta>>((acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  }, {});
+
+export function getSubTargetZh(subId?: string | null): string {
+  if (!subId) return '';
+  return SUB_TARGET_BY_ID[subId]?.zh ?? '';
+}
+
+export function getSubTargetShortZh(subId?: string | null): string {
+  if (!subId) return '';
+  return SUB_TARGET_BY_ID[subId]?.shortZh ?? '';
+}
+
+export function getWholeTargetLabel(target: string): string {
+  if (target === 'pectorals') return '整個胸';
+  if (target === 'delts') return '整個肩';
+  if (target === 'abs') return '全部腹肌';
+  return `全部${getTargetShortZh(target)}`;
+}
+
 export const TARGET_GROUPS = [
   { id: 'push', label: '推系 · 胸與肩' },
   { id: 'pull', label: '拉系 · 背與斜方' },
@@ -150,51 +204,68 @@ export function formatTitleCase(name: string): string {
 }
 
 /**
- * Simplified -> Traditional normalization map for instant HK/TW/CN search matching.
- * Also maps common Cantonese / Taiwan / Mainland gym slang into canonical searchable tokens.
+ * Simplified -> Traditional normalization map + rich HK/TW/CN gym slang dictionary
+ * so searches like "面拉", "臉拉", "上胸", "後肩", "蝴蝶機", "硬拉", "龍門架", "db" always hit effortlessly.
  */
 const SIMP_TO_TRAD: Record<string, string> = {
   卧: '臥', 哑: '啞', 铃: '鈴', 杠: '槓', 绳: '繩', 龙: '龍', 门: '門',
   举: '舉', 飞: '飛', 鸟: '鳥', 头: '頭', 侧: '側', 弯: '彎', 阔: '闊',
-  竖: '豎', 腘: '膕', 绳肌: '繩肌', 腹: '腹', 卷: '捲', 撑: '撐', 耸: '聳',
+  竖: '豎', 腘: '膕', 腹: '腹', 卷: '捲', 撑: '撐', 耸: '聳', 脸: '臉',
   双: '雙', 单: '單', 壶: '壺', 弹: '彈', 带: '帶', 轮: '輪', 药: '藥',
   练: '練', 习: '習', 体: '體', 压: '壓', 动: '動', 紧: '緊', 缓: '緩',
   脚: '腳', 腿: '腿', 髋: '髖', 颈: '頸', 背: '背', 胸: '胸', 肩: '肩',
   机: '機', 器: '器', 械: '械', 划: '划', 锤: '錘', 摆: '擺', 荡: '盪',
   锯: '鋸', 跃: '躍', 冲: '衝', 转: '轉', 悬: '懸', 挂: '掛', 负: '負',
   阶: '階', 扑: '撲', 玛: '瑪', 亚: '亞', 诺: '諾', 斯: '斯', 迈: '邁',
+  后: '後', 杆: '桿', 启: '啟', 着: '著', 夹: '夾', 蝶: '蝶', 牧: '牧',
+  师: '師', 凳: '凳', 屈: '屈', 伸: '伸', 踵: '踵', 臀: '臀', 桥: '橋',
 };
 
 export function normalizeQuery(input: string): string {
-  let out = input.trim().toLowerCase();
+  const out = input.trim().toLowerCase();
   if (!out) return '';
   let result = '';
   for (const ch of out) {
     result += SIMP_TO_TRAD[ch] ?? ch;
   }
-  // Gym slang & abbreviation expansions
   const aliases: Array<[RegExp, string]> = [
     [/\bdb\b/g, 'dumbbell'],
     [/\bbb\b/g, 'barbell'],
     [/\bkb\b/g, 'kettlebell'],
     [/\bbw\b/g, 'body weight'],
-    [/硬拉/g, '硬舉 deadlift'],
-    [/俯臥撐/g, '伏地挺身 push-up'],
-    [/掌上壓/g, '伏地挺身 push-up'],
-    [/龍門架/g, '繩索 cable'],
-    [/滑輪/g, '繩索 cable'],
-    [/蝴蝶機/g, '夾胸 fly pec'],
-    [/二頭/g, '二頭肌 biceps'],
-    [/三頭/g, '三頭肌 triceps'],
-    [/胸推/g, '臥推 bench press'],
-    [/推胸/g, '臥推 chest press'],
-    [/背肌/g, '背闊肌 lats'],
-    [/練背/g, '背闊肌 上背'],
-    [/練胸/g, '胸大肌 pectorals'],
-    [/練肩/g, '三角肌 delts'],
-    [/練腿/g, '股四頭肌 臀肌 膕繩肌'],
-    [/練臀/g, '臀肌 glutes'],
-    [/練腹/g, '腹肌 abs'],
+    [/\bface\s*pull(s)?\b/g, '面拉'],
+    [/臉拉/g, '面拉'],
+    [/繩索拉臉/g, '面拉'],
+    [/硬拉/g, '硬舉'],
+    [/俯臥撐/g, '伏地挺身'],
+    [/掌上壓/g, '伏地挺身'],
+    [/龍門架/g, '繩索'],
+    [/滑輪/g, '繩索'],
+    [/高位下拉/g, '下拉'],
+    [/蝴蝶機/g, '夾胸'],
+    [/夾胸/g, '飛鳥'],
+    [/牧師凳/g, 'preacher'],
+    [/山羊挺身/g, 'hyperextension'],
+    [/保加利亞/g, 'split squat'],
+    [/羅馬尼亞/g, 'romanian'],
+    [/哈克/g, 'hack squat'],
+    [/側肩/g, '中肩'],
+    [/側束/g, '中肩'],
+    [/中束/g, '中肩'],
+    [/前束/g, '前肩'],
+    [/後束/g, '後肩'],
+    [/二頭/g, '二頭肌'],
+    [/三頭/g, '三頭肌'],
+    [/胸推/g, '臥推'],
+    [/推胸/g, '臥推'],
+    [/背肌/g, '背闊肌'],
+    [/練背/g, '背闊肌'],
+    [/練胸/g, '胸大肌'],
+    [/練肩/g, '三角肌'],
+    [/練腿/g, '股四頭肌'],
+    [/練臀/g, '臀肌'],
+    [/練腹/g, '腹肌'],
+    [/人魚線/g, '側腹'],
   ];
   for (const [pattern, replacement] of aliases) {
     result = result.replace(pattern, replacement);

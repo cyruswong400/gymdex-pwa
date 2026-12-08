@@ -9,6 +9,8 @@ export interface Exercise {
   bp: string;
   /** Primary target muscle (e.g. "pectorals", "lats") */
   tg: string;
+  /** Optional anatomical sub-region (e.g. "upper_chest", "rear_delt", "lower_abs") */
+  sub?: string;
   /** Required equipment (e.g. "dumbbell", "cable") */
   eq: string;
   /** Primary synergist muscle group */

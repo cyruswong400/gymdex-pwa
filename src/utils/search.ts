@@ -2,6 +2,7 @@ import type { Exercise } from '../types';
 import {
   BODY_PART_ZH,
   EQUIPMENT_META,
+  SUB_TARGET_BY_ID,
   TARGET_META,
   getEquipmentZh,
   getTargetZh,
@@ -22,11 +23,15 @@ export function buildSearchIndex(exercises: Exercise[]): SearchIndexedExercise[]
     const targetZh = getTargetZh(ex.tg);
     const equipZh = getEquipmentZh(ex.eq);
     const bpZh = BODY_PART_ZH[ex.bp] ?? '';
+    const subMeta = ex.sub ? SUB_TARGET_BY_ID[ex.sub] : null;
+    const subText = subMeta ? `${subMeta.zh} ${subMeta.shortZh} ${subMeta.en}` : '';
     return {
       ex,
       nameLower: ex.name.toLowerCase(),
       zhNameNorm: normalizeQuery(ex.zhName),
-      metaText: normalizeQuery(`${ex.name} ${ex.zhName} ${ex.tg} ${targetZh} ${ex.eq} ${equipZh} ${ex.bp} ${bpZh}`),
+      metaText: normalizeQuery(
+        `${ex.name} ${ex.zhName} ${ex.tg} ${targetZh} ${subText} ${ex.eq} ${equipZh} ${ex.bp} ${bpZh}`
+      ),
       stepsNorm: normalizeQuery(ex.zh.join(' ')),
     };
   });
@@ -36,6 +41,7 @@ export function filterAndRankExercises(
   index: SearchIndexedExercise[],
   opts: {
     target: string | null;
+    subTarget?: string | null;
     equipment: string | null;
     query: string;
     favoriteIds?: Set<string> | null;
@@ -43,7 +49,7 @@ export function filterAndRankExercises(
     recentOrder?: string[] | null;
   }
 ): Exercise[] {
-  const { target, equipment, query, favoriteIds, onlyIds, recentOrder } = opts;
+  const { target, subTarget, equipment, query, favoriteIds, onlyIds, recentOrder } = opts;
   const normQ = normalizeQuery(query);
   const tokens = normQ ? normQ.split(/\s+/).filter(Boolean) : [];
 
@@ -55,6 +61,7 @@ export function filterAndRankExercises(
 
     if (onlyIds && !onlyIds.has(ex.id)) continue;
     if (target && ex.tg !== target) continue;
+    if (subTarget && ex.sub !== subTarget) continue;
     if (equipment && ex.eq !== equipment) continue;
 
     const isFav = Boolean(favoriteIds?.has(ex.id));
@@ -73,13 +80,13 @@ export function filterAndRankExercises(
       if (item.nameLower === tok || item.zhNameNorm === tok) {
         relevance += 140;
       } else if (item.nameLower.startsWith(tok) || item.zhNameNorm.startsWith(tok)) {
-        relevance += 90;
+        relevance += 95;
       } else if (item.nameLower.includes(tok) || item.zhNameNorm.includes(tok)) {
-        relevance += 60;
+        relevance += 65;
       } else if (item.metaText.includes(tok)) {
-        relevance += 35;
+        relevance += 38;
       } else if (item.stepsNorm.includes(tok)) {
-        relevance += 10;
+        relevance += 12;
       } else {
         allMatched = false;
         break;
@@ -92,11 +99,10 @@ export function filterAndRankExercises(
   }
 
   if (recentOrder && tokens.length === 0) {
-    // On the "最近瀏覽" tab, preserve chronological recency
     const pos = new Map(recentOrder.map((id, idx) => [id, idx]));
     scored.sort((a, b) => (pos.get(a.ex.id) ?? 9999) - (pos.get(b.ex.id) ?? 9999));
   } else if (tokens.length === 0) {
-    // Muscle / equipment browse:
+    // Muscle / sub-muscle / equipment browse:
     // 1. User favorites ALWAYS first
     // 2. Most popular & effective exercises -> least obscure
     scored.sort((a, b) => {
@@ -106,11 +112,11 @@ export function filterAndRankExercises(
   } else {
     // Active search query:
     // 1. Matching user favorites ALWAYS first
-    // 2. Combined search relevance + gym popularity so staples beat obscure variations
+    // 2. Combined search relevance + gym popularity
     scored.sort((a, b) => {
       if (a.isFav !== b.isFav) return a.isFav ? -1 : 1;
-      const totalA = a.relevance + a.popularity * 0.45;
-      const totalB = b.relevance + b.popularity * 0.45;
+      const totalA = a.relevance * 2.2 + a.popularity * 0.45;
+      const totalB = b.relevance * 2.2 + b.popularity * 0.45;
       return totalB - totalA || a.ex.name.localeCompare(b.ex.name);
     });
   }
@@ -124,7 +130,7 @@ export function filterAndRankExercises(
  * using DIFFERENT equipment (`eq !== current.eq`).
  * Sorted by:
  *   1. User favorites ALWAYS first
- *   2. Most popular & effective gym staples (+ slight movement-pattern match bonus) -> least obscure
+ *   2. Same sub-muscle (e.g. 上胸 -> 上胸, 後肩 -> 後肩) + Most popular & effective -> least obscure
  */
 export function findAlternatives(
   allExercises: Exercise[],
@@ -174,7 +180,7 @@ export function findAlternatives(
     const scoreOf = (ex: Exercise) => {
       let s = getExercisePopularityScore(ex);
       if (ex.bp === current.bp) s += 15;
-      // Gentle boost if it's a closely related movement (e.g. bench press -> dumbbell bench press)
+      if (current.sub && ex.sub === current.sub) s += 26;
       let overlap = 0;
       for (const w of ex.name.toLowerCase().split(/[\s\-()]+/)) {
         if (currentWords.has(w)) overlap++;

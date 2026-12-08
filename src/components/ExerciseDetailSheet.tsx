@@ -15,6 +15,7 @@ import {
   formatTitleCase,
   getEquipmentZh,
   getSecondaryZh,
+  getSubTargetShortZh,
   getTargetZh,
 } from '../data/taxonomy';
 import { ExerciseMedia } from './ExerciseMedia';
@@ -154,7 +155,10 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
           <div className="flex flex-wrap gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FF6B4A]/15 text-[#FF8A70] border border-[#FF6B4A]/25">
               <Target className="w-3.5 h-3.5" />
-              <span>{getTargetZh(exercise.tg)}</span>
+              <span>
+                {getTargetZh(exercise.tg)}
+                {exercise.sub ? ` · ${getSubTargetShortZh(exercise.sub)}` : ''}
+              </span>
               <span className="opacity-65 font-normal">({exercise.tg})</span>
             </span>
 

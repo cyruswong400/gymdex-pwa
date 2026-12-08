@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Film, Moon, Pause, Play, Sun, WifiOff } from 'lucide-react';
 import type { AppSettings, Exercise } from '../types';
 import { fetchRapidApiGifBlobUrl, getMediaCandidates } from '../utils/media';
@@ -30,6 +30,7 @@ export const ExerciseMedia: React.FC<ExerciseMediaProps> = ({
   const [candidateIdx, setCandidateIdx] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [rapidBlobUrl, setRapidBlobUrl] = useState<string | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   const effectiveMode: 'thumb' | 'gif' = mode === 'detail' && !isPaused ? 'gif' : 'thumb';
 
@@ -76,28 +77,68 @@ export const ExerciseMedia: React.FC<ExerciseMediaProps> = ({
   const activeSrc = rapidBlobUrl ?? candidates[candidateIdx];
   const allFailed = !activeSrc;
   const darkBlend = settings.darkBlendMedia;
-  const surfaceBg = viewType === 'photos' ? 'bg-[#101218]' : darkBlend ? 'bg-[#12141A]' : 'bg-[#F2F4F8]';
+
+  // Immediately detect cached/already-complete images so opacity never gets stuck at 0
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [activeSrc]);
+
+  // Auto-advance to next fast mirror if a cellular request stalls > 6s without loading or failing
+  useEffect(() => {
+    if (loaded || allFailed || viewType === 'photos') return;
+    if (candidateIdx >= candidates.length - 1) return;
+    const timeoutMs = mode === 'thumb' ? 6000 : 10000;
+    const id = window.setTimeout(() => {
+      setCandidateIdx((i) => i + 1);
+    }, timeoutMs);
+    return () => window.clearTimeout(id);
+  }, [loaded, allFailed, candidateIdx, candidates.length, mode, viewType]);
+
+  const surfaceBg =
+    viewType === 'photos'
+      ? 'bg-[#101218]'
+      : !loaded || darkBlend
+      ? 'bg-[#12141A]'
+      : 'bg-[#F2F4F8]';
 
   if (mode === 'thumb') {
     return (
       <div
         className={`relative shrink-0 overflow-hidden rounded-xl border border-white/[0.08] flex items-center justify-center ${
-          darkBlend ? 'bg-[#12141A]' : 'bg-[#F2F4F8]'
+          loaded && !darkBlend ? 'bg-[#F2F4F8]' : 'bg-[#141720]'
         } ${className}`}
       >
-        {allFailed ? (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-[#141720]">
-            <MuscleSilhouette target={exercise.tg} bodyPart={exercise.bp} className="w-9 h-12" />
+        {/* Always show muted silhouette while loading or if all mirrors fail — NEVER a blank white box! */}
+        {(!loaded || allFailed) && (
+          <div
+            className={`absolute inset-0 flex items-center justify-center bg-[#141720] ${
+              !allFailed ? 'animate-pulse' : ''
+            }`}
+          >
+            <MuscleSilhouette
+              target={exercise.tg}
+              bodyPart={exercise.bp}
+              className="w-9 h-12 opacity-75"
+            />
           </div>
-        ) : (
+        )}
+
+        {!allFailed && (
           <img
+            ref={imgRef}
             src={activeSrc}
             alt={exercise.name}
             loading="lazy"
             decoding="async"
             onLoad={() => setLoaded(true)}
-            onError={() => setCandidateIdx((i) => i + 1)}
-            className={`w-full h-full object-contain p-1 transition-opacity duration-150 ${
+            onError={() => {
+              setLoaded(false);
+              setCandidateIdx((i) => i + 1);
+            }}
+            className={`relative z-10 w-full h-full object-contain p-1 transition-opacity duration-150 ${
               loaded ? 'opacity-100' : 'opacity-0'
             } ${darkBlend ? 'media-dark-blend' : ''}`}
           />
@@ -145,15 +186,18 @@ export const ExerciseMedia: React.FC<ExerciseMediaProps> = ({
         ) : (
           <>
             {!loaded && (
-              <div className="absolute inset-0 flex items-center justify-center">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#12141A]">
                 <div className="w-8 h-8 rounded-full border-2 border-[#C8FF2E]/30 border-t-[#C8FF2E] animate-spin" />
+                <span className="text-[11px] text-zinc-500">載入示範動畫…</span>
               </div>
             )}
             <img
+              ref={imgRef}
               src={activeSrc}
               alt={exercise.name}
               onLoad={() => setLoaded(true)}
               onError={() => {
+                setLoaded(false);
                 if (rapidBlobUrl) {
                   setRapidBlobUrl(null);
                 } else {
@@ -237,7 +281,9 @@ export const ExerciseMedia: React.FC<ExerciseMediaProps> = ({
       <div className="absolute bottom-1.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
         <span
           className={`text-[10px] px-2 py-0.5 rounded-full backdrop-blur-sm ${
-            showingPhotos || darkBlend ? 'bg-black/50 text-zinc-400' : 'bg-black/10 text-zinc-600'
+            showingPhotos || !loaded || darkBlend
+              ? 'bg-black/50 text-zinc-400'
+              : 'bg-black/10 text-zinc-600'
           }`}
         >
           {showingPhotos
